@@ -1,6 +1,6 @@
 import arrow
 import datetime
-from typing import Union
+from typing import Optional, Union
 
 from datapipelines import NotFoundError
 from merakicommons.cache import lazy_property
@@ -90,36 +90,26 @@ class Summoner(CassiopeiaGhost):
         assert "id" in query or "accountId" in query or "puuid" in query
         return query
 
+    def _data_attribute(self, name: str):
+        try:
+            return getattr(self._data[SummonerData], name)
+        except AttributeError:
+            return None
+
     def __eq__(self, other: "Summoner"):
         if not isinstance(other, Summoner) or self.region != other.region:
             return False
-        s = {}
-        o = {}
-        if hasattr(self._data[SummonerData], "id"):
-            s["id"] = self.id
-        if hasattr(other._data[SummonerData], "id"):
-            o["id"] = other.id
-        if hasattr(self._data[SummonerData], "accountId"):
-            s["accountId"] = self.account_id
-        if hasattr(other._data[SummonerData], "accountId"):
-            o["accountId"] = other.account_id
-        if any(s.get(key, "s") == o.get(key, "o") for key in s):
-            return True
-        else:
-            return self.id == other.id
+        for attr in ("puuid", "id", "accountId"):
+            self_value = self._data_attribute(attr)
+            other_value = other._data_attribute(attr)
+            if self_value is not None and other_value is not None:
+                return self_value == other_value
+        return False
 
     def __str__(self):
-        id_ = "?"
-        if hasattr(self._data[SummonerData], "id"):
-            id_ = self.id
-        try:
-            account_id = self._data[SummonerData].accountId
-        except AttributeError:
-            account_id = "?"
-        try:
-            puuid = self._data[SummonerData].puuid
-        except AttributeError:
-            puuid = "?"
+        id_ = self._data_attribute("id") or "?"
+        account_id = self._data_attribute("accountId") or "?"
+        puuid = self._data_attribute("puuid") or "?"
         return f"Summoner(id={id_}, account_id={account_id}, puuid='{puuid}')"
 
     @property
@@ -149,8 +139,13 @@ class Summoner(CassiopeiaGhost):
 
     @CassiopeiaGhost.property(SummonerData)
     @ghost_load_on
-    def account_id(self) -> str:
-        return self._data[SummonerData].accountId
+    def account_id(self) -> Optional[str]:
+        try:
+            return self._data[SummonerData].accountId
+        except AttributeError:
+            if not self._Ghost__is_loaded(SummonerData):
+                raise
+            return None
 
     @CassiopeiaGhost.property(SummonerData)
     @ghost_load_on
@@ -159,8 +154,13 @@ class Summoner(CassiopeiaGhost):
 
     @CassiopeiaGhost.property(SummonerData)
     @ghost_load_on
-    def id(self) -> str:
-        return self._data[SummonerData].id
+    def id(self) -> Optional[str]:
+        try:
+            return self._data[SummonerData].id
+        except AttributeError:
+            if not self._Ghost__is_loaded(SummonerData):
+                raise
+            return None
 
     @CassiopeiaGhost.property(SummonerData)
     @ghost_load_on

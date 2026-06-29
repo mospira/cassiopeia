@@ -246,12 +246,23 @@ class UnloadedGhostStore(DataSource):
         .as_(Platform)
         .also.has("summoner.id")
         .as_(str)
+        .or_("puuid")
+        .as_(str)
+        .or_("summoner.accountId")
+        .as_(str)
         .also.has("champion.id")
         .as_(int)
     )
 
     _validate_get_champion_masteries_query = (
-        Query.has("platform").as_(Platform).also.has("summoner.id").as_(str)
+        Query.has("platform")
+        .as_(Platform)
+        .also.has("summoner.id")
+        .as_(str)
+        .or_("puuid")
+        .as_(str)
+        .or_("summoner.accountId")
+        .as_(str)
     )
 
     _validate_get_paginated_queues_query = Query.has("platform").as_(Platform)
@@ -465,14 +476,25 @@ class UnloadedGhostStore(DataSource):
     def get_champion_mastery(
         self, query: MutableMapping[str, Any], context: PipelineContext = None
     ) -> ChampionMastery:
-        query["region"] = query.pop("platform").region
-        if "summoner.id" in query:
-            query["summoner"] = query.pop("summoner.id")
-        if "summoner.accountId" in query:
-            query["_account_id"] = query.pop("summoner.accountId")
+        region = query.pop("platform").region
+        query["region"] = region
+        summoner_id = query.pop("summoner.id", None)
+        summoner_account_id = query.pop("summoner.accountId", None)
+        summoner_puuid = query.pop("puuid", None)
+        if summoner_puuid is not None:
+            summoner = Summoner(puuid=summoner_puuid, region=region)
+            if summoner_id is not None:
+                summoner(id=summoner_id)
+            if summoner_account_id is not None:
+                summoner(accountId=summoner_account_id)
+            query["summoner"] = summoner
+        elif summoner_id is not None:
+            query["summoner"] = summoner_id
+        elif summoner_account_id is not None:
+            query["_account_id"] = summoner_account_id
         if "champion.id" in query:
             query["champion"] = query.pop("champion.id")
-        if "champion.id" in query:
+        if "champion.name" in query:
             query["champion"] = query.pop("champion.name")
         return ChampionMastery._construct_normally(**query)
 
@@ -831,7 +853,6 @@ class UnloadedGhostStore(DataSource):
             for unfound_id in all_champion_ids:
                 dto = {
                     "championId": unfound_id,
-                    "playerId": query["summoner.id"],
                     "championLevel": 0,
                     "chestGranted": False,
                     "championPoints": 0,
@@ -840,16 +861,27 @@ class UnloadedGhostStore(DataSource):
                     "lastPlayTime": None,
                     "region": query["region"],
                 }
+                if "summoner.id" in query:
+                    dto["playerId"] = query["summoner.id"]
+                if "puuid" in query:
+                    dto["puuid"] = query["puuid"]
                 champion_mastery_data = (
                     ChampionMasteryTransformer.champion_mastery_dto_to_data(None, dto)
                 )
                 champion_mastery = ChampionMastery.from_data(champion_mastery_data)
                 yield champion_mastery
 
-        kwargs = {
-            "region": query["region"],
-            "summoner": Summoner(id=query["summoner.id"], region=query["region"]),
-        }
+        if "puuid" in query:
+            summoner = Summoner(puuid=query["puuid"], region=query["region"])
+            if "summoner.id" in query:
+                summoner(id=query["summoner.id"])
+        elif "summoner.id" in query:
+            summoner = Summoner(id=query["summoner.id"], region=query["region"])
+        else:
+            summoner = Summoner(
+                account_id=query["summoner.accountId"], region=query["region"]
+            )
+        kwargs = {"region": query["region"], "summoner": summoner}
         return ChampionMasteries.from_generator(
             generator=champion_masteries_generator(query), **kwargs
         )

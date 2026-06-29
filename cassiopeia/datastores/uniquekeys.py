@@ -1568,6 +1568,8 @@ validate_champion_mastery_query = (
     .as_(str)
     .or_("summoner.accountId")
     .as_(str)
+    .or_("puuid")
+    .as_(str)
     .also.has("champion.id")
     .as_(int)
     .or_("champion.name")
@@ -1582,6 +1584,8 @@ validate_many_champion_mastery_query = (
     .as_(str)
     .or_("summoner.accountId")
     .as_(str)
+    .or_("puuid")
+    .as_(str)
     .also.has("champions.id")
     .as_(Iterable)
     .or_("champions.name")
@@ -1591,6 +1595,26 @@ validate_many_champion_mastery_query = (
 
 def for_champion_mastery(champion_mastery: ChampionMastery) -> List[Tuple]:
     keys = []
+    try:
+        keys.append(
+            (
+                champion_mastery.platform.value,
+                champion_mastery.summoner._data[SummonerData].puuid,
+                champion_mastery.champion._data[ChampionData].id,
+            )
+        )
+    except AttributeError:
+        pass
+    try:
+        keys.append(
+            (
+                champion_mastery.platform.value,
+                champion_mastery.summoner._data[SummonerData].puuid,
+                champion_mastery.champion._data[ChampionData].name,
+            )
+        )
+    except AttributeError:
+        pass
     try:
         keys.append(
             (
@@ -1676,6 +1700,10 @@ def for_champion_mastery_query(query: Query) -> List[Tuple]:
                 query["champion.name"],
             )
         )
+    if "puuid" in query and "champion.id" in query:
+        keys.append((query["platform"].value, query["puuid"], query["champion.id"]))
+    if "puuid" in query and "champion.name" in query:
+        keys.append((query["platform"].value, query["puuid"], query["champion.name"]))
     return keys
 
 
@@ -1700,6 +1728,8 @@ def for_many_champion_mastery_query(
                 keys.append(
                     (query["platform"].value, query["summoner.accountId"], identifier)
                 )
+            if "puuid" in query:
+                keys.append((query["platform"].value, query["puuid"], identifier))
         if len(keys) == 0:
             raise QueryValidationError
         yield keys
@@ -1712,6 +1742,8 @@ validate_champion_masteries_query = (
     .as_(str)
     .or_("summoner.accountId")
     .as_(int)
+    .or_("puuid")
+    .as_(str)
 )
 
 
@@ -1722,11 +1754,22 @@ validate_many_champion_masteries_query = (
     .as_(str)
     .or_("summoner.accountId")
     .as_(int)
+    .or_("puuid")
+    .as_(str)
 )
 
 
 def for_champion_masteries(champion_mastery: ChampionMasteries) -> List[Tuple]:
     keys = []
+    try:
+        keys.append(
+            (
+                champion_mastery.platform.value,
+                champion_mastery.summoner._data[SummonerData].puuid,
+            )
+        )
+    except AttributeError:
+        pass
     try:
         keys.append(
             (
@@ -1754,6 +1797,8 @@ def for_champion_masteries_query(query: Query) -> List[Tuple]:
         keys.append((query["platform"].value, query["summoner.id"]))
     if "summoner.accountId" in query:
         keys.append((query["platform"].value, query["summoner.accountId"]))
+    if "puuid" in query:
+        keys.append((query["platform"].value, query["puuid"]))
     return keys
 
 

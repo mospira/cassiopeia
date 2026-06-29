@@ -16,7 +16,7 @@ from .common import (
 )
 from ..dto.championmastery import ChampionMasteryDto
 from .staticdata.champion import Champion
-from .summoner import Summoner
+from .summoner import Summoner, SummonerData
 from ..dto import championmastery as dto
 
 
@@ -43,6 +43,33 @@ class ChampionMasteryData(CoreData):
     }
 
 
+def _get_summoner_attribute(summoner: Summoner, name: str):
+    try:
+        return getattr(summoner._data[SummonerData], name)
+    except AttributeError:
+        return None
+
+
+def _add_summoner_to_query(query: dict, summoner: Union[Summoner, int, str]) -> None:
+    if isinstance(summoner, Summoner):
+        puuid = _get_summoner_attribute(summoner, "puuid")
+        if puuid is None:
+            puuid = summoner.puuid
+        if puuid is not None:
+            query["puuid"] = puuid
+
+        summoner_id = _get_summoner_attribute(summoner, "id")
+        if summoner_id is not None:
+            query["summoner.id"] = summoner_id
+    elif isinstance(summoner, str):
+        if 70 < len(summoner) < 85:
+            query["puuid"] = summoner
+        else:
+            query["summoner.id"] = summoner
+    elif summoner is not None:
+        query["summoner.id"] = str(summoner)
+
+
 ##############
 # Core Types #
 ##############
@@ -61,20 +88,7 @@ class ChampionMasteries(CassiopeiaLazyList):
         cls, *, summoner: Union[Summoner, int, str], region: Union[Region, str]
     ) -> dict:
         query = {"region": region}
-        if isinstance(summoner, Summoner):
-            query["summoner.id"] = summoner.id
-            query["puuid"] = summoner.puuid
-        elif isinstance(summoner, str):
-            if len(summoner) < 35:
-                # It's a summoner name
-                summoner = Summoner(name=summoner, region=region)
-                query["summoner.id"] = summoner.id
-                query["puuid"] = summoner.puuid
-            else:
-                # It's probably a summoner id, still need puuid
-                summoner = Summoner(id=summoner, region=region)
-                query["summoner.id"] = summoner.id
-                query["puuid"] = summoner.puuid
+        _add_summoner_to_query(query, summoner)
         return query
 
     @lazy_property
@@ -150,11 +164,7 @@ class ChampionMastery(CassiopeiaGhost):
         region: Union[Region, str]
     ) -> dict:
         query = {"region": region}
-        if isinstance(summoner, Summoner):
-            query["summoner.id"] = summoner.id
-        elif isinstance(summoner, str):
-            # It's probably a summoner id
-            query["summoner.id"] = summoner
+        _add_summoner_to_query(query, summoner)
 
         if isinstance(champion, Champion):
             query["champion.id"] = champion.id
@@ -165,13 +175,13 @@ class ChampionMastery(CassiopeiaGhost):
         return query
 
     def __get_query__(self):
-        return {
+        query = {
             "region": self.region,
             "platform": self.platform.value,
-            "puuid": self.summoner.puuid,
-            "summoner.id": self.summoner.id,
             "champion.id": self.champion.id,
         }
+        _add_summoner_to_query(query, self.summoner)
+        return query
 
     def __load__(self, load_group: CoreData = None) -> None:
         from datapipelines import NotFoundError
@@ -227,9 +237,16 @@ class ChampionMastery(CassiopeiaGhost):
     @lazy
     def summoner(self) -> Summoner:
         """Summoner for this entry."""
-        return Summoner(
-            id=self._data[ChampionMasteryData].summonerId, region=self.region
-        )
+        kwargs = {"region": self.region}
+        try:
+            kwargs["puuid"] = self._data[ChampionMasteryData].puuid
+        except AttributeError:
+            pass
+        try:
+            kwargs["id"] = self._data[ChampionMasteryData].summonerId
+        except AttributeError:
+            pass
+        return Summoner(**kwargs)
 
     @CassiopeiaGhost.property(ChampionMasteryData)
     @ghost_load_on

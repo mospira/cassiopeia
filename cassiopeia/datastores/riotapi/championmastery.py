@@ -42,9 +42,9 @@ class ChampionMasteryAPI(RiotAPIService):
     _validate_get_champion_mastery_query = (
         Query.has("platform")
         .as_(Platform)
-        .also.has("summoner.id")
-        .as_(str)
         .also.has("puuid")
+        .as_(str)
+        .also.can_have("summoner.id")
         .as_(str)
         .also.has("champion.id")
         .as_(int)
@@ -74,15 +74,16 @@ class ChampionMasteryAPI(RiotAPIService):
             raise NotFoundError(str(error)) from error
 
         data["region"] = query["platform"].region.value
-        data["summonerId"] = query["summoner.id"]
+        if "summoner.id" in query:
+            data["summonerId"] = query["summoner.id"]
         return ChampionMasteryDto(data)
 
     _validate_get_many_champion_mastery_query = (
         Query.has("platform")
         .as_(Platform)
-        .also.has("summonerId")
-        .as_(str)
         .also.has("puuid")
+        .as_(str)
+        .also.can_have("summonerId")
         .as_(str)
         .also.has("championIds")
         .as_(Iterable)
@@ -124,14 +125,20 @@ class ChampionMasteryAPI(RiotAPIService):
                         )
                     ) from error
 
-                mastery["summonerId"] = query["summonerId"]
+                if "summonerId" in query:
+                    mastery["summonerId"] = query["summonerId"]
                 mastery["region"] = query["platform"].region.value
                 yield ChampionMasteryDto(mastery)
 
         return generator()
 
     _validate_get_champion_mastery_list_query = (
-        Query.has("platform").as_(Platform).also.has("summoner.id").as_(str)
+        Query.has("platform")
+        .as_(Platform)
+        .also.has("puuid")
+        .as_(str)
+        .also.can_have("summoner.id")
+        .as_(str)
     )
 
     @get.register(ChampionMasteryListDto)
@@ -158,14 +165,15 @@ class ChampionMasteryAPI(RiotAPIService):
             raise NotFoundError(str(error)) from error
 
         for cm in data:
-            cm["region"] = query["region"]
-        return ChampionMasteryListDto(
-            {
-                "masteries": data,
-                "summonerId": query["summoner.id"],
-                "region": query["platform"].region.value,
-            }
-        )
+            cm["region"] = query["platform"].region.value
+        result = {
+            "masteries": data,
+            "puuid": query["puuid"],
+            "region": query["platform"].region.value,
+        }
+        if "summoner.id" in query:
+            result["summonerId"] = query["summoner.id"]
+        return ChampionMasteryListDto(result)
 
     _validate_get_many_champion_mastery_list_query = (
         Query.has("platform").as_(Platform).also.has("summoner.ids").as_(Iterable)
@@ -212,9 +220,9 @@ class ChampionMasteryAPI(RiotAPIService):
     _validate_get_champion_mastery_score_query = (
         Query.has("platform")
         .as_(Platform)
-        .also.has("summoner.id")
-        .as_(str)
         .also.has("puuid")
+        .as_(str)
+        .also.can_have("summoner.id")
         .as_(str)
     )
 
@@ -241,13 +249,14 @@ class ChampionMasteryAPI(RiotAPIService):
         except APINotFoundError as error:
             raise NotFoundError(str(error)) from error
 
-        return ChampionMasteryScoreDto(
-            {
-                "region": query["platform"].region.value,
-                "summonerId": query["summoner.id"],
-                "score": data,
-            }
-        )
+        result = {
+            "region": query["platform"].region.value,
+            "puuid": query["puuid"],
+            "score": data,
+        }
+        if "summoner.id" in query:
+            result["summonerId"] = query["summoner.id"]
+        return ChampionMasteryScoreDto(result)
 
     _validate_get_many_champion_mastery_score_query = (
         Query.has("platform").as_(Platform).also.has("summoner.ids").as_(Iterable)

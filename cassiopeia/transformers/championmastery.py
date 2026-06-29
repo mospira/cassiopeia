@@ -35,15 +35,21 @@ class ChampionMasteryTransformer(DataTransformer):
         self, value: ChampionMasteryListDto, context: PipelineContext = None
     ) -> ChampionMasteryListData:
         data = deepcopy(value)
+        for mastery in data["masteries"]:
+            if "puuid" in data and "puuid" not in mastery:
+                mastery["puuid"] = data["puuid"]
         data["masteries"] = [
             self.champion_mastery_dto_to_data(c) for c in data["masteries"]
         ]
         for c in data["masteries"]:
             c(region=data["region"])
         data = data["masteries"]
-        return ChampionMasteryListData(
-            data, region=value["region"], summoner_id=value["summonerId"]
-        )
+        kwargs = {"region": value["region"]}
+        if "summonerId" in value:
+            kwargs["summoner_id"] = value["summonerId"]
+        if "puuid" in value:
+            kwargs["puuid"] = value["puuid"]
+        return ChampionMasteryListData(data, **kwargs)
 
     # Data to Core
 
@@ -57,8 +63,14 @@ class ChampionMasteryTransformer(DataTransformer):
     def champion_mastery_list_data_to_core(
         self, value: ChampionMasteryListData, context: PipelineContext = None
     ) -> ChampionMasteries:
+        if hasattr(value, "puuid"):
+            from ..core.summoner import Summoner
+
+            summoner = Summoner(puuid=value.puuid, region=value.region)
+        else:
+            summoner = value.summoner_id
         return ChampionMasteries.from_data(
             *[self.champion_mastery_data_to_core(cm) for cm in value],
             region=value.region,
-            summoner=value.summoner_id
+            summoner=summoner
         )
